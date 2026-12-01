@@ -61,8 +61,11 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
     const fetchClients = async () => {
       try {
         const apiUrl = import.meta.env.VITE_API_URL;
-        if (!apiUrl) return;
-        const res = await fetch(`${apiUrl}/api/presentations/clients`);
+        const token = sessionStorage.getItem("admin_token");
+        if (!apiUrl || !token) return;
+        const res = await fetch(`${apiUrl}/api/presentations/clients`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         if (res.ok) {
           const data = await res.json();
           setClientList(data);
@@ -157,28 +160,19 @@ export const ConfigPanel: React.FC<ConfigPanelProps> = ({
 
     const url = checkRes.ok ? `${apiUrl}/api/presentations/${slug}` : `${apiUrl}/api/presentations`;
 
-    // 2. Raccogliamo tutte le possibili credenziali dal frontend
-    const token = localStorage.getItem('token') || 
-                  localStorage.getItem('authToken') || 
-                  localStorage.getItem('access_token') ||
-                  sessionStorage.getItem('token');
-    
-    const apiKey = import.meta.env.VITE_API_KEY; // Se definita nel file .env
+    // Il token admin esiste solo dopo il login, in sessionStorage.
+    // Nessuna chiave API nel bundle: è pubblica e chiunque la leggerebbe.
+    const token = sessionStorage.getItem("admin_token");
+    if (!token) {
+      setSaveMessage("🔐 Sessione admin scaduta: effettua di nuovo il login");
+      setIsSaving(false);
+      return;
+    }
 
-    // 3. Costruiamo gli header dinamicamente
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
     };
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-      console.log("🔑 Token trovato e inviato nell'header Authorization");
-    } else if (apiKey) {
-      headers["x-api-key"] = apiKey; // O "Authorization": `Bearer ${apiKey}`, a seconda del backend
-      console.log("🔑 API Key trovata nel .env e inviata");
-    } else {
-      console.warn("⚠️ Nessun token o API key trovati nel frontend. La richiesta potrebbe fallire con 401.");
-    }
 
     // 4. Eseguiamo la richiesta
     const response = await fetch(url, {

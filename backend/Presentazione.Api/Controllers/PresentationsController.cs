@@ -19,8 +19,8 @@ public class PresentationsController : ControllerBase
         _context = context;
     }
 
+    // Lista clienti: solo admin (eredita [Authorize] dalla classe)
     [HttpGet("clients")]
-    [AllowAnonymous]
     public async Task<IActionResult> GetClients()
     {
         var clients = await _context.Clients
@@ -58,9 +58,8 @@ public class PresentationsController : ControllerBase
         });
     }
 
-    // 2. POST: Crea una nuova configurazione
+    // 2. POST: Crea una nuova configurazione (solo admin)
     [HttpPost]
-    [AllowAnonymous]
     public async Task<IActionResult> CreatePresentation([FromBody] CreatePresentationRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.ClientSlug) || string.IsNullOrWhiteSpace(request.ConfigJson))
@@ -99,9 +98,8 @@ public class PresentationsController : ControllerBase
         });
     }
 
-    // 3. PUT: Aggiorna una configurazione esistente
+    // 3. PUT: Aggiorna una configurazione esistente (solo admin)
     [HttpPut("{slug}")]
-    [AllowAnonymous]
     public async Task<IActionResult> UpdatePresentation(string slug, [FromBody] UpdatePresentationRequest request)
     {
         var client = await _context.Clients

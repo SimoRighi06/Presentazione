@@ -7,7 +7,7 @@ namespace Presentazione.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-/* [Authorize] */ // ✅ Usa il JWT che hai già configurato
+[Authorize] // Solo admin autenticati: l'endpoint AI ha un costo per chiamata
 public class DevModeController : ControllerBase
 {
     private readonly IDevModeAiService _aiService;

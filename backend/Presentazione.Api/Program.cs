@@ -10,15 +10,24 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Configurazione del Database
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(
-        builder.Configuration.GetConnectionString("DefaultConnection") 
+        builder.Configuration.GetConnectionString("DefaultConnection")
         ?? "Data Source=presentationhub.db;Cache=Shared;",
         sqliteOptions => sqliteOptions.CommandTimeout(30)
     ));
 
 // 2. Configurazione JWT Authentication
-var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "chiave-presentazione-26-!-tecnoprogress";
-var key = Encoding.UTF8.GetBytes(jwtSecret);
+// Il segreto NON ha più un valore di fallback nel codice: deve arrivare da
+// user-secrets / variabili d'ambiente (Jwt__Secret) / Key Vault in produzione.
+var jwtSecret = builder.Configuration["Jwt:Secret"]
+    ?? throw new InvalidOperationException(
+        "Jwt:Secret non configurato. Impostalo con user-secrets o la variabile d'ambiente Jwt__Secret.");
 
+if (jwtSecret.Length < 32)
+{
+    throw new InvalidOperationException("Jwt:Secret deve essere lungo almeno 32 caratteri.");
+}
+
+var key = Encoding.UTF8.GetBytes(jwtSecret);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -39,23 +48,28 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddHttpClient<IDevModeAiService, DevModeAiService>(client =>
 {
-    client.Timeout = TimeSpan.FromMinutes(3); // Timeout ragionevole per GPT-4o Vision
+    client.Timeout = TimeSpan.FromMinutes(3); // Timeout ragionevole per le chiamate AI
 });
 builder.Services.AddOpenApi();
 
-// 3. CORS con credenziali (FONDAMENTALE per far passare il token dal frontend)
+// 3. CORS con credenziali (necessario per far passare il token dal frontend)
+// Le origini sono lette da configurazione, così in produzione si possono cambiare senza ricompilare.
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? new[]
+    {
+        "http://localhost:5173",
+        "http://localhost:4173",
+        "https://presentazionetp.vercel.app"
+    };
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins(
-            "http://localhost:5173",
-            "http://localhost:4173",
-            "https://presentazionetp.vercel.app"
-        )
-        .AllowAnyHeader()
-        .AllowAnyMethod()
-        .AllowCredentials(); // ✅ Questa riga era mancante ed è obbligatoria
+        policy.WithOrigins(allowedOrigins)
+            .WithHeaders("Content-Type", "Authorization")
+            .WithMethods("GET", "POST", "PUT", "OPTIONS")
+            .AllowCredentials();
     });
 });
 
@@ -75,40 +89,35 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// 5. SEEDING ADMIN (Crea l'admin al primo avvio se non esiste)
+// 5. SEEDING ADMIN
+// Il primo admin viene creato SOLO se esiste la chiave Admin:InitialPassword
+// (user-secrets / Admin__InitialPassword). Nessuna password è scritta nel codice.
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     context.Database.EnsureCreated();
 
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    var initialPassword = builder.Configuration["Admin:InitialPassword"];
+
     if (!context.AdminUsers.Any(u => u.Username == "admin"))
     {
-        var realHash = BCrypt.Net.BCrypt.HashPassword("Presentazione26!", 11);
-        context.AdminUsers.Add(new Presentazione.Api.Models.AdminUser
+        if (string.IsNullOrWhiteSpace(initialPassword))
         {
-            Username = "admin",
-            PasswordHash = realHash,
-            CreatedAt = DateTime.UtcNow
-        });
-        context.SaveChanges();
-        Console.WriteLine("✅ Admin creato con successo con hash BCrypt valido!");
+            logger.LogWarning("Nessun admin presente e Admin:InitialPassword non configurata: admin non creato.");
+        }
+        else
+        {
+            context.AdminUsers.Add(new Presentazione.Api.Models.AdminUser
+            {
+                Username = "admin",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(initialPassword, 11),
+                CreatedAt = DateTime.UtcNow
+            });
+            context.SaveChanges();
+            logger.LogInformation("Admin iniziale creato.");
+        }
     }
 }
 
 app.Run();
-
-// Endpoint di test pubblico (opzionale, puoi lasciarlo o rimuoverlo)
-var summaries = new[] { "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching" };
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast(DateOnly.FromDateTime(DateTime.Now.AddDays(index)), Random.Shared.Next(-20, 55), summaries[Random.Shared.Next(summaries.Length)]))
-    .ToArray();
-    return forecast;
-}).WithName("GetWeatherForecast");
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
-

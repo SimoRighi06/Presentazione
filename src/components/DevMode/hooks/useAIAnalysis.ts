@@ -11,7 +11,7 @@ export interface AIAnalysisResponse {
   error?: string;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5087";
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export const useAIAnalysis = (siteParam: string, draftId: string) => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -21,11 +21,8 @@ export const useAIAnalysis = (siteParam: string, draftId: string) => {
     async (yPercent?: number, userPrompt?: string) => {
       if (!siteParam || !draftId) return;
 
-      // 🔑 LETTURA DIRETTA: Se il token c'è, sei autenticato. Punto.
-      const token =
-        sessionStorage.getItem("token") ||
-        sessionStorage.getItem("admin_token") ||
-        "";
+      // Token JWT emesso dal login admin (solo sessionStorage, mai in localStorage)
+      const token = sessionStorage.getItem("admin_token") || "";
 
       // ❌ RIMOSSO: Non controlliamo più admin_authenticated
       // Se il token manca, il backend risponderà 401 comunque
@@ -45,8 +42,6 @@ export const useAIAnalysis = (siteParam: string, draftId: string) => {
 
       setIsAnalyzing(true);
       try {
-        console.log("🚀 [AI] Invio richiesta con token:", token ? token.substring(0, 15) + "..." : "TOKEN MANCANTE");
-        
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
         };

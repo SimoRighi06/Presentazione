@@ -22,9 +22,16 @@ export default defineConfig({
           const siteParam = parts[0];
           const restPath = parts.slice(1).join('/');
 
-          if (!siteParam) {
+          // Sicurezza: il proxy inoltra solo verso sottodomini *.bozzasito.com validi
+          // e non accetta segmenti di path traversal (..) o caratteri non ammessi.
+          if (!siteParam || !/^[a-z0-9-]{1,63}$/i.test(siteParam)) {
             res.statusCode = 400;
-            res.end('Parametro sito mancante');
+            res.end('Parametro sito non valido');
+            return;
+          }
+          if (restPath.split('/').some((seg) => seg === '..' || seg === '.')) {
+            res.statusCode = 400;
+            res.end('Percorso non valido');
             return;
           }
 

@@ -50,9 +50,12 @@ public class AuthController : ControllerBase
 
         // 4. Genera JWT Token
         var tokenHandler = new JwtSecurityTokenHandler();
-        var key = Encoding.UTF8.GetBytes(
-            _configuration["Jwt:Secret"] ?? "chiave-presentazione-26-!-tecnoprogress"
-        );
+        var secret = _configuration["Jwt:Secret"];
+        if (string.IsNullOrEmpty(secret))
+        {
+            return StatusCode(500, new { message = "Configurazione JWT mancante." });
+        }
+        var key = Encoding.UTF8.GetBytes(secret);
 
         var tokenDescriptor = new SecurityTokenDescriptor
         {
